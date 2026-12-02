@@ -107,8 +107,8 @@
 
         /* Cụm đang được giữ luôn hiện xanh, kể cả khi khớp cả hai kiểu tô. */
         .cell[data-tri-auto="1"][data-tri="1"][data-tri-up="1"] {
-            background: linear-gradient(180deg, #86efac, #22c55e) !important;
-            border-color: #16a34a !important;
+            background: linear-gradient(180deg, #86efac, #22c55e);
+            border-color: #16a34a;
         }
         /* ================= CƯỢC THẬT ================= */
         .bet-bar {
@@ -194,21 +194,25 @@
             overflow: hidden;
         }
         .cell .stt {
-            font-size: 7px; line-height: 8px; color: #facc15;
+            font-size: 8px; line-height: 9px; color: #facc15;
             max-width: 100%; overflow: hidden; white-space: nowrap;
             user-select: none; opacity: .8;
         }
         .cell .v {
-            font-size: 18px; line-height: 20px; font-weight: 800; color: var(--text);
+            font-size: 20px; line-height: 22px; font-weight: 800; color: var(--text);
             font-variant-numeric: tabular-nums; user-select: none;
         }
+        @media (min-width: 1200px) {
+            .cell .stt { font-size: 11px; line-height: 12px; }
+            .cell .v { font-size: 30px; line-height: 32px; }
+        }
         @media (min-width: 900px) {
-            .cell .stt { font-size: 9px; line-height: 10px; }
-            .cell .v { font-size: 24px; line-height: 26px; }
+            .cell .stt { font-size: 10px; line-height: 11px; }
+            .cell .v { font-size: 26px; line-height: 28px; }
         }
         @media (max-width: 480px) {
-            .cell .stt { font-size: 6px; line-height: 7px; }
-            .cell .v { font-size: 14px; line-height: 16px; }
+            .cell .stt { font-size: 7px; line-height: 8px; }
+            .cell .v { font-size: 16px; line-height: 18px; }
         }
 
         /* Mũi tên chỉ thị hàng tô màu được chọn */
@@ -226,13 +230,21 @@
 
         /* Ô được chọn để cược - phát sáng và nhấp nháy */
         .cell-bet-selected {
-            box-shadow: 0 0 0 3px #fde047, 0 0 16px rgba(253, 224, 71, .55);
-            border-color: #fde047;
+            background: rgba(253, 224, 71, .28) !important;
+            box-shadow: 0 0 0 3px #fde047, 0 0 16px rgba(253, 224, 71, .55) !important;
+            border-color: #fde047 !important;
             animation: cellBetPulse 1.2s ease-in-out infinite;
         }
         @keyframes cellBetPulse {
             0%,100% { box-shadow: 0 0 0 3px #fde047, 0 0 12px rgba(253, 224, 71, .4); }
             50% { box-shadow: 0 0 0 5px #fde047, 0 0 24px rgba(253, 224, 71, .8); }
+        }
+
+        /* 2 ô kế tiếp trong dải cược: chỉ viền vàng tĩnh, không nhấp nháy */
+        .cell-bet-range {
+            background: rgba(253, 224, 71, .14) !important;
+            box-shadow: 0 0 0 2px #fde047 !important;
+            border-color: #fde047 !important;
         }
 
         /* ---- 5 dòng responsive ---- */
@@ -2209,17 +2221,22 @@
             }
         } catch (e) {}
 
-        // Hiệu ứng phát sáng nhấp nháy ô đang được cược (hàng 1, cột autoBet.index)
+        // Hiệu ứng tô màu 3 ô dùng để cược (hàng 1, cột i, i+1, i+2)
         try {
-            // Bỏ classe cũ trên tất cả ô hàng 1
+            // Bỏ class cũ trên tất cả ô hàng 1
             if (cellEls[1]) {
                 for (let c = 0; c < perRow; c++) {
                     cellEls[1][c].box.classList.remove('cell-bet-selected');
+                    cellEls[1][c].box.classList.remove('cell-bet-range');
                 }
             }
-            // Thêm classe cho ô đang cược nếu autoBet đang bật
-            if (autoBet && autoBet.on && cellEls[1] && autoBet.index !== undefined && autoBet.index >= 0 && autoBet.index < perRow) {
+            // Tô 3 ô liên tiếp nếu autoBet đang bật
+            if (autoBet && autoBet.on && cellEls[1] && autoBet.index !== undefined && autoBet.index >= 0 && autoBet.index + 2 < perRow) {
+                // Ô i (dùng để cược): viền vàng + nhấp nháy
                 cellEls[1][autoBet.index].box.classList.add('cell-bet-selected');
+                // 2 ô tiếp theo: chỉ viền vàng tĩnh, không nhấp nháy
+                cellEls[1][autoBet.index + 1].box.classList.add('cell-bet-range');
+                cellEls[1][autoBet.index + 2].box.classList.add('cell-bet-range');
             }
         } catch (e) {}
 
@@ -4960,5 +4977,5 @@
 </div>
 
 
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a63c8d660a1208dd',t:'MTc5NjIzNzc5NA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a63c8d660a1208dd',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a63c9905db095e08',t:'MTc5NjIzODI3MA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a63c9905db095e08',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
