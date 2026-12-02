@@ -28,7 +28,18 @@
             padding: 10px 8px 40px;
             -webkit-text-size-adjust: 100%;
         }
-        .wrap { width: 100%; max-width: 760px; margin: 0 auto; }
+        .wrap {
+            width: 100%;
+            max-width: 100%;
+            margin: 0 auto;
+            padding: 0 14px;
+        }
+        @media (min-width: 1200px) {
+            .wrap { padding: 0 24px; }
+        }
+        @media (max-width: 480px) {
+            .wrap { padding: 0 8px; }
+        }
 
         /* ================= ĐỒNG HỒ KỲ ĐANG CHẠY ================= */
         .clock {
@@ -107,22 +118,42 @@
 
         /* ================= BẢNG ================= */
         .board {
-            margin-top: 10px; padding: 6px; border-radius: 12px;
+            margin-top: 10px; padding: 8px; border-radius: 14px;
             background: #0d1626; box-shadow: inset 0 0 0 1px #23314a;
             overflow-x: auto; overscroll-behavior-x: contain;
-            max-height: 500px; overflow-y: auto; overscroll-behavior-y: contain;
+            max-height: 75vh; overflow-y: auto; overscroll-behavior-y: contain;
+        }
+        @media (min-width: 761px) {
+            .board { overflow-x: visible; padding: 12px; }
+        }
+        @media (max-width: 480px) {
+            .board { padding: 6px; max-height: 60vh; }
         }
         .board::-webkit-scrollbar { width: 6px; }
         .board::-webkit-scrollbar-thumb { background: #33456a; border-radius: 3px; }
         .board::-webkit-scrollbar { height: 6px; }
         .board::-webkit-scrollbar-thumb { background: #33456a; border-radius: 3px; }
         .grid { display: grid; gap: 2px; }
-        /* mỗi hàng là 1 dải cuộn ngang: ô luôn đúng 50x50px, không bị bóp lại */
+        /* ô co dãn theo màn hình: lớn trên desktop, nhỏ trên mobile */
+        :root {
+            --cell-size: 42px;
+        }
+        @media (min-width: 900px) {
+            :root { --cell-size: 56px; }
+        }
+        @media (min-width: 1200px) {
+            :root { --cell-size: 64px; }
+        }
+        @media (max-width: 480px) {
+            :root { --cell-size: 36px; }
+        }
+
+        /* mỗi hàng là 1 dải cuộn ngang: ô co dãn theo màn hình, không bị bóp lại */
         .row {
-            display: grid; gap: 2px;
-            grid-template-columns: repeat(var(--cols, 5), 50px);
+            display: grid; gap: 3px;
+            grid-template-columns: repeat(var(--cols, 5), var(--cell-size));
             width: max-content;
-            padding: 1px; border-radius: 4px;
+            padding: 2px; border-radius: 6px;
             transition: background .12s ease, box-shadow .12s ease;
         }
         .row[data-flash="1"] {
@@ -152,21 +183,29 @@
         .row[data-hit="1"] .cell .stt { color: #6b4a00; }
         .cell {
             position: relative;
-            width: 50px; height: 50px; flex: 0 0 50px;
+            width: var(--cell-size); height: var(--cell-size); flex: 0 0 var(--cell-size);
             display: flex; flex-direction: column; align-items: center; justify-content: center;
-            padding: 0; border: 1px solid #24334c; border-radius: 4px;
+            padding: 0; border: 1px solid #24334c; border-radius: 5px;
             background: var(--surface-2);
             transition: background .12s ease, border-color .12s ease;
             overflow: hidden;
         }
         .cell .stt {
-            font-size: 8px; line-height: 9px; color: #facc15;
+            font-size: 7px; line-height: 8px; color: #facc15;
             max-width: 100%; overflow: hidden; white-space: nowrap;
             user-select: none; opacity: .8;
         }
         .cell .v {
-            font-size: 22px; line-height: 24px; font-weight: 800; color: var(--text);
+            font-size: 18px; line-height: 20px; font-weight: 800; color: var(--text);
             font-variant-numeric: tabular-nums; user-select: none;
+        }
+        @media (min-width: 900px) {
+            .cell .stt { font-size: 9px; line-height: 10px; }
+            .cell .v { font-size: 24px; line-height: 26px; }
+        }
+        @media (max-width: 480px) {
+            .cell .stt { font-size: 6px; line-height: 7px; }
+            .cell .v { font-size: 14px; line-height: 16px; }
         }
         .cell.empty { background: #101a2c; }
         .cell.empty .v { color: #33456a; }
@@ -224,19 +263,20 @@
         }
         /* ================= CƯỢC THẬT ================= */
         .bet-bar {
-            margin: 10px 0 0; padding: 10px 12px 10px; border-radius: 12px;
+            margin: 10px 0 0; padding: 12px 14px 12px; border-radius: 14px;
             background: linear-gradient(180deg, #1a1226, #120d1c);
             box-shadow: inset 0 0 0 1px #4c1d95;
         }
         .bet-bar[data-collapsed="1"] { padding-bottom: 8px; }
-        .bet-head { display: flex; align-items: center; gap: 8px; }
+        .bet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
         .bet-title { font: 900 12px/1 system-ui, sans-serif; letter-spacing: .16em; color: #c4b5fd; }
         .bet-bal {
-            margin-left: auto; font: 900 19px/1 ui-monospace, Menlo, Consolas, monospace;
+            font: 900 19px/1 ui-monospace, Menlo, Consolas, monospace;
             color: #ddd6fe; background: linear-gradient(180deg, #4c1d95, #2e1065);
             box-shadow: inset 0 0 0 1.5px #8b5cf6, 0 2px 8px rgba(76,29,149,.5);
             border-radius: 22px; padding: 8px 15px; white-space: nowrap;
             letter-spacing: .01em; font-variant-numeric: tabular-nums;
+            flex-shrink: 0;
         }
         .bet-bal[data-kind="ok"] {
             color: #052e16; background: linear-gradient(180deg, #86efac, #22c55e);
@@ -255,38 +295,40 @@
             font: 900 13px/1 system-ui, sans-serif; padding: 0;
         }
         .bet-toggle:active { transform: scale(.96); }
-        .bet-body { margin-top: 9px; }
+        .bet-body { margin-top: 10px; }
         .bet-body[hidden] { display: none; }
 
-        /* ---- 5 dòng gọn ---- */
-        .bet-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 7px 0; }
-        .bet-row.bet-row-1 { gap: 14px; }
+        /* ---- 5 dòng responsive ---- */
+        .bet-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+        .bet-row.bet-row-1 { gap: 16px; }
 
         .bet-issue {
-            display: flex; align-items: center; gap: 7px;
-            font: 700 10.5px/1 system-ui, sans-serif; color: #64748b;
+            display: flex; align-items: center; gap: 8px;
+            font: 700 11px/1 system-ui, sans-serif; color: #64748b;
+            flex: 1 1 auto; min-width: 0;
         }
         .bet-issue-no {
-            font: 900 11px/1 ui-monospace, Menlo, Consolas, monospace; color: #fde047;
+            font: 900 12px/1 ui-monospace, Menlo, Consolas, monospace; color: #fde047;
             letter-spacing: .04em;
         }
         .bet-issue-clock {
-            margin-left: auto; display: inline-flex; align-items: center; gap: 4px;
+            margin-left: auto; display: inline-flex; align-items: center; gap: 5px;
             background: #0b1424; box-shadow: inset 0 0 0 1px #1e3a5f;
-            border-radius: 7px; padding: 4px 8px;
-            font: 900 13px/1 ui-monospace, Menlo, monospace; color: #7dd3fc;
-            letter-spacing: .04em; min-width: 46px; justify-content: center;
+            border-radius: 8px; padding: 5px 10px;
+            font: 900 14px/1 ui-monospace, Menlo, monospace; color: #7dd3fc;
+            letter-spacing: .04em; min-width: 64px; justify-content: center;
+            flex-shrink: 0;
         }
         .bet-issue-clock[data-low="1"] { color: #fca5a5; box-shadow: inset 0 0 0 1px #7f1d1d; background: #1f0b0b; }
         .bet-issue-clock[data-guess="1"] { color: #94a3b8; }
-        .bet-issue-clock[data-guess="1"]::before { content: '≈'; font-size: 10px; opacity: .8; }
+        .bet-issue-clock[data-guess="1"]::before { content: '≈'; font-size: 11px; opacity: .8; }
         .bs-clock[data-guess="1"] { color: #94a3b8; }
         .bs-clock[data-guess="1"]::before { content: '≈'; }
 
-        .bet-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; width: 100%; }
+        .bet-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
         .bet-btn {
             display: flex; flex-direction: column; align-items: center; justify-content: center;
-            gap: 3px; height: 62px; border-radius: 11px; cursor: pointer;
+            gap: 4px; height: 70px; border-radius: 12px; cursor: pointer;
             border: 2px solid transparent; padding: 0;
             transition: transform .08s ease, box-shadow .12s ease;
         }
@@ -294,18 +336,18 @@
         .bet-btn[disabled] { opacity: .45; cursor: not-allowed; }
         .bet-big {
             background: linear-gradient(180deg, #fca5a5, #ef4444);
-            border-color: #b91c1c; box-shadow: 0 3px 0 #7f1d1d;
+            border-color: #b91c1c; box-shadow: 0 4px 0 #7f1d1d;
         }
         .bet-big .bb-lab { color: #450a0a; }
         .bet-big .bb-val { color: #450a0a; }
         .bet-small {
             background: linear-gradient(180deg, #a5f3fc, #22d3ee);
-            border-color: #0891b2; box-shadow: 0 3px 0 #155e75;
+            border-color: #0891b2; box-shadow: 0 4px 0 #155e75;
         }
         .bet-small .bb-lab { color: #083344; }
         .bet-small .bb-val { color: #083344; }
-        .bb-lab { font: 900 15px/1 system-ui, sans-serif; letter-spacing: .14em; }
-        .bb-val { font: 900 12px/1 ui-monospace, Menlo, Consolas, monospace; }
+        .bb-lab { font: 900 16px/1 system-ui, sans-serif; letter-spacing .14em; }
+        .bb-val { font: 900 13px/1 ui-monospace, Menlo, Consolas, monospace; }
         .bet-btn[data-sending="1"] { animation: betPulse .7s ease infinite; }
         @keyframes betPulse { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.35); } }
         /* Chỉ nút đã đặt cược nhấp nháy nhẹ; nút kia mờ, không đổi chức năng. */
@@ -315,22 +357,22 @@
         @media (prefers-reduced-motion: reduce) { .bet-btn[data-bet-active="1"] { animation: none; } }
 
         .auto-bet-box { display: flex; gap: 8px; align-items: center; }
-        .auto-bet-btn { flex: 0 0 auto; padding: 9px 14px; border-radius: 9px; cursor: pointer;
-            font: 900 12px system-ui, sans-serif; color: #052e16; background: #86efac; border: 1px solid #22c55e; }
+        .auto-bet-btn { flex: 0 0 auto; padding: 10px 16px; border-radius: 10px; cursor: pointer;
+            font: 900 13px system-ui, sans-serif; color: #052e16; background: #86efac; border: 1px solid #22c55e; }
         .auto-bet-btn[data-on="1"] { color: #fff; background: #b91c1c; border-color: #f87171; }
         .auto-bet-status { font: 700 11px/1.35 system-ui, sans-serif; color: #cbd5e1; }
 
         /*ẩn các phần phụ đã gọn bớt (giữ ID để JS không lỗi) */
         .auto-source-settings { display: none !important; }
         .auto-source-info { font: 700 11px/1.4 system-ui, sans-serif; color: #fde68a; margin-left: 8px; }
-        .bet-lv-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .bet-lv-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
         .bet-lv-head > span { white-space: nowrap; }
         .bet-lv-edit {
-            margin-left: auto; flex: 0 0 auto; cursor: pointer; white-space: nowrap;
+            flex: 0 0 auto; cursor: pointer; white-space: nowrap;
             background: linear-gradient(180deg, #fde047, #f59e0b);
             color: #422006; border: 1px solid #b45309;
-            border-radius: 8px; padding: 8px 13px;
-            font: 900 12px/1 system-ui, sans-serif; letter-spacing: .04em;
+            border-radius: 9px; padding: 9px 14px;
+            font: 900 12.5px/1 system-ui, sans-serif; letter-spacing: .04em;
             box-shadow: 0 2px 0 #92400e;
         }
         .bet-lv-edit:active { transform: translateY(1px); box-shadow: none; }
@@ -339,45 +381,45 @@
             color: #450a0a; border-color: #b91c1c; box-shadow: 0 2px 0 #7f1d1d;
         }
         .bet-lv-panel {
-            margin-top: 7px; padding: 8px; border-radius: 9px;
+            margin-top: 8px; padding: 10px; border-radius: 10px;
             background: #130d20; box-shadow: inset 0 0 0 1px #4c1d95;
         }
         .bet-lv-panel[hidden] { display: none; }
-        .blp-lab { font: 700 9.5px/1.3 system-ui, sans-serif; color: #7c6ba8; margin-bottom: 5px; }
+        .blp-lab { font: 700 10px/1.3 system-ui, sans-serif; color: #7c6ba8; margin-bottom: 6px; }
         .blp-ta {
-            width: 100%; box-sizing: border-box; height: 42px; resize: none;
-            background: #0d0917; color: #fde047; border: 1px solid #4c1d95; border-radius: 7px;
+            width: 100%; box-sizing: border-box; min-height: 48px; resize: vertical;
+            background: #0d0917; color: #fde047; border: 1px solid #4c1d95; border-radius: 8px;
             padding: 0 10px; outline: none; white-space: nowrap; overflow-x: auto;
-            font: 900 16px/42px ui-monospace, Menlo, Consolas, monospace;
+            font: 900 17px/48px ui-monospace, Menlo, Consolas, monospace;
             letter-spacing: .06em;
         }
         .blp-ta:focus { border-color: #7c3aed; box-shadow: 0 0 0 3px rgba(124,58,237,.18); }
-        .blp-actions { display: flex; gap: 6px; margin-top: 6px; }
+        .blp-actions { display: flex; gap: 8px; margin-top: 8px; }
         .blp-btn {
-            flex: 1 1 auto; cursor: pointer; padding: 7px 8px; border-radius: 7px;
+            flex: 1 1 auto; cursor: pointer; padding: 8px 10px; border-radius: 8px;
             background: #1e1233; color: #c4b5fd; border: 1px solid #4c1d95;
-            font: 900 10px/1 system-ui, sans-serif;
+            font: 900 10.5px/1 system-ui, sans-serif;
         }
         .blp-btn:active { transform: scale(.97); }
         .blp-save { background: linear-gradient(180deg, #a78bfa, #7c3aed); color: #1e1b4b; border-color: #6d28d9; }
-        .blp-hint { margin-top: 5px; font: 700 9.5px/1.3 system-ui, sans-serif; color: #475569; }
+        .blp-hint { margin-top: 6px; font: 700 10px/1.3 system-ui, sans-serif; color: #475569; }
         .blp-hint[data-kind="err"] { color: #fca5a5; }
         .blp-hint[data-kind="ok"] { color: #34d399; }
         .bet-lv-note {
             letter-spacing: 0; font-weight: 700; color: #64748b; white-space: nowrap;
             overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto;
         }
-        .bet-lv-list { display: flex; flex-wrap: wrap; gap: 6px; }
+        .bet-lv-list { display: flex; flex-wrap: wrap; gap: 7px; }
         .bet-lv {
-            flex: 0 1 auto; min-width: 54px; padding: 7px 9px; border-radius: 8px; cursor: pointer;
+            flex: 0 1 auto; min-width: 60px; padding: 8px 10px; border-radius: 9px; cursor: pointer;
             background: linear-gradient(180deg, #6d5cc4, #4c3a99);
             color: #f5f3ff; border: 1px solid #9f8bff;
             box-shadow: 0 2px 0 #35256e, inset 0 1px 0 rgba(255,255,255,.14);
-            font: 900 11px/1 ui-monospace, Menlo, Consolas, monospace;
+            font: 900 12px/1 ui-monospace, Menlo, Consolas, monospace;
             text-align: center;
         }
         .bet-lv:active { transform: translateY(1px); box-shadow: none; }
-        .bet-lv small { display: block; font-size: 8.5px; font-weight: 700; color: #7c6ba8; margin-top: 3px; letter-spacing: 0; }
+        .bet-lv small { display: block; font-size: 9px; font-weight: 700; color: #7c6ba8; margin-top: 3px; letter-spacing: 0; }
         .bet-lv[data-on="1"] {
             background: linear-gradient(180deg, #a78bfa, #7c3aed); color: #1e1b4b;
             border-color: #6d28d9; box-shadow: 0 0 0 2px rgba(167,139,250,.28);
@@ -399,12 +441,44 @@
             color: #2b1503 !important; border-color: #f59e0b !important;
             box-shadow: 0 0 0 2px rgba(250,204,21,.35), 0 2px 0 #92400e !important;
         }
-        .bet-note { margin-top: 8px; min-height: 13px;
-            font: 700 10.5px/1.35 system-ui, sans-serif; color: #64748b;
+        .bet-note { margin-top: 9px; min-height: 14px;
+            font: 700 11px/1.4 system-ui, sans-serif; color: #64748b;
             display: none !important; }
         .bet-note[data-kind="ok"] { color: #34d399; }
         .bet-note[data-kind="warn"] { color: #fbbf24; }
         .bet-note[data-kind="err"] { color: #fca5a5; }
+
+        /* ================= RESPONSIVE: desktop rộng hơn ================= */
+        @media (min-width: 761px) {
+            .bet-row { gap: 14px; }
+            .bet-row.bet-row-1 { gap: 24px; }
+            .bet-issue { gap: 12px; font-size: 12px; }
+            .bet-issue-clock { padding: 6px 12px; font-size: 15px; min-width: 76px; }
+            .bet-btns { gap: 14px; }
+            .bet-btn { height: 80px; }
+            .bb-lab { font-size: 17px; }
+            .bb-val { font-size: 14px; }
+            .auto-bet-btn { padding: 11px 18px; font-size: 14px; }
+            .bet-lv-edit { padding: 10px 16px; font-size: 13px; }
+            .bet-lv { min-width: 68px; padding: 9px 11px; font-size: 13px; }
+            .blp-ta { min-height: 56px; font-size: 18px; }
+        }
+
+        /* ================= RESPONSIVE: điện thoại nhỏ ================= */
+        @media (max-width: 480px) {
+            .bet-bar { padding: 10px 12px; }
+            .bet-row { margin: 6px 0; gap: 8px; }
+            .bet-row.bet-row-1 { gap: 12px; }
+            .bet-issue { gap: 6px; font-size: 10px; }
+            .bet-issue-clock { padding: 4px 8px; font-size: 12px; min-width: 56px; }
+            .bet-btns { gap: 8px; }
+            .bet-btn { height: 64px; }
+            .bb-lab { font-size: 14px; }
+            .bb-val { font-size: 11px; }
+            .auto-bet-btn { padding: 9px 14px; font-size: 12px; }
+            .bet-lv-edit { padding: 8px 12px; font-size: 12px; }
+            .bet-lv { min-width: 52px; padding: 7px 8px; font-size: 11px; }
+        }
 
         /* ===== popup thắng / thua (tự tắt sau 2s) ===== */
         .bet-pop {
@@ -757,6 +831,27 @@
             background: #0b1424; color: var(--text); border: 1px solid #33456a; border-radius: 8px; padding: 8px;
         }
         .dlg .acts { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 10px; }
+
+        /* ================= HỘP THOẠI TOKEN (gọn) ================= */
+        .dlg-token { max-width: 380px; padding: 14px 14px 13px; }
+        .dtk-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+        .dtk-head h2 { margin: 0; font: 900 13px/1.2 system-ui, sans-serif; letter-spacing: .06em; color: #7dd3fc; }
+        .dtk-x {
+            margin-left: auto; width: 28px; height: 28px; border-radius: 8px; cursor: pointer;
+            background: #1e293b; color: #94a3b8; border: 1px solid #334155; padding: 0;
+            font: 900 13px/1 system-ui, sans-serif;
+        }
+        .dtk-x:active { transform: scale(.95); }
+        .dtk-inp {
+            width: 100%; box-sizing: border-box; height: 40px;
+            background: #0b1424; color: #e2e8f0; border: 1px solid #33456a; border-radius: 8px;
+            padding: 0 10px; outline: none;
+            font: 700 12px/40px ui-monospace, Menlo, Consolas, monospace;
+        }
+        .dtk-inp:focus { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56,189,248,.16); }
+        .dtk-acts { margin-top: 10px; }
+        .dtk-save { width: 100%; height: 40px; font-size: 13px; }
+        .dlg-token .token-paste-note { margin-top: 8px; min-height: 14px; font-size: 11px; font-weight: 700; color: #8b9cb6; }
 
         /* ================= KHUNG VỐN (to, riêng) ================= */
         .ebv {
@@ -4745,5 +4840,5 @@
 </div>
 
 
-</body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a63c6cda99ac04f1',t:'MTc5NjIzNjQ2MQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a63c6cda99ac04f1',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
