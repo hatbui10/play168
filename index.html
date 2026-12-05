@@ -824,7 +824,7 @@
 
                     <div class="cfg-box" id="cfgBox" data-done="0" data-open="1">
                         <div class="cfg-head">
-                            <span class="cfg-title">LÃI HÔM NAY · DỪNG KHI ĐỦ MỤC TIÊU</span>
+                            <span class="cfg-title">TỔNG LÃI · DỪNG KHI ĐỦ MỤC TIÊU</span>
                             <span class="cfg-profit" id="cfgProfit" data-kind="">—</span>
                             <button class="cfg-edit" id="cfgEdit" type="button" title="Mở / thu gọn khung lãi · số cộng thêm · mức cược">✕ Gọn</button>
                         </div>
@@ -2952,14 +2952,18 @@
 
                 // =====================================================================
                 //  LÃI HÔM NAY · DỪNG CƯỢC KHI ĐỦ MỤC TIÊU (mặc định 350.000đ)
-                //   · lãi = (số dư hiện tại + tiền đang bị trừ chờ kết quả) − số dư lúc bắt đầu
-                //     → tiền gốc không bị tính, chỉ phần tăng thêm mới là lãi.
+                //   · TỔNG LÃI = tiền hiện tại (số dư + tiền đang đặt chờ kết quả) − SỐ DƯ NGAY TRƯỚC LỆNH CƯỢC ĐẦU TIÊN
+                //     → mốc chỉ chốt đúng lúc sắp gửi lệnh đầu (không chốt sẵn khi mở trang), tiền gốc không bị tính.
+                //   · TIỀN LÃI 1 VÁN = số tiền nhận khi thắng − số tiền đặt cược
+                //     (đọc số tiền nhận THẬT từ số dư; chưa đọc được thì tạm tính theo tỷ lệ ×2).
                 //   · đạt mục tiêu → đặt st.hit = 1: tắt tự cược, khoá nút LỚN/NHỎ tới khi bấm «▶ Chạy lại».
                 //   · mốc lưu trong localStorage nên tải lại trang vẫn nhớ.
                 // =====================================================================
                 const ST_LS = 'vn168_stop_v1';
                 const ST_GOAL_DEF = 350000;              // 350k lãi
-                const st = { start: NaN, goal: ST_GOAL_DEF, hit: false, at: 0, saveAt: 0, msg: '', msgKind: '' };
+                const st = { start: NaN, goal: ST_GOAL_DEF, hit: false, at: 0, saveAt: 0, msg: '', msgKind: '',
+                    lastBetAt: 0, lastStartTs: 0, arm: null, soSince: 0 };
+                const ST_IDLE_MS = 15 * 60000;          // nghỉ cược quá 15 phút → mốc bắt đầu mới
 
                 function stLoad() {
                     try {
@@ -2969,12 +2973,18 @@
                             if (isFinite(o.goal) && o.goal >= 1000) st.goal = Math.round(o.goal);
                             st.hit = !!o.hit;
                             st.at = Number(o.at) || 0;
+                            st.lastBetAt = Number(o.lastBetAt) || 0;
+                            st.lastStartTs = Number(o.lastStartTs) || st.at || 0;
+                            st.soSince = Number(o.soSince) || 0;
                         }
                     } catch (e) {}
                 }
                 function stSave() {
                     try {
-                        localStorage.setItem(ST_LS, JSON.stringify({ start: st.start, goal: st.goal, hit: st.hit, at: st.at }));
+                        localStorage.setItem(ST_LS, JSON.stringify({
+                            start: st.start, goal: st.goal, hit: st.hit, at: st.at,
+                            lastBetAt: st.lastBetAt, lastStartTs: st.lastStartTs, soSince: st.soSince
+                        }));
                     } catch (e) {}
                 }
                 // tiền đang bị trừ chờ kết quả (lệnh chưa có kết quả) → coi như chưa lỗ, cộng lại vào số dư
@@ -2984,16 +2994,57 @@
                     const at = balState.at || 0;
                     try {
                         betHist.forEach(function (x) {
-                            if (x && x.result === 'pending' && isFinite(x.n) && (x.at || 0) <= at) sum += x.n * 1000;
+                            if (x && x.result === 'pending' && isFinite(x.n) && (x.at || 0) <= at) {
+                                sum += x.n * 1000;
+                            }
                         });
                     } catch (e) {}
                     return sum;
                 }
+                // tổng lãi = cộng lãi từng ván (thắng +98%×đặt · thua −đặt) — đúng luật game
+                function stProfitByHist() {
+                    let sum = 0;
+                    const since = Math.max(Number(st.soSince) || 0, 0);
+                    try {
+                        betHist.forEach(function (h) {
+                            if (!h) return;
+                            if (since && (h.at || 0) <= since) return;      // ván bắt đầu trước mốc «Chạy lại» → không tính
+                            const v = stProfitOf(h);
+                            if (isFinite(v)) sum += v;
+                        });
+                    } catch (e) {}
+                    return Math.round(sum);
+                }
                 function stProfit() {
-                    if (!isFinite(st.start)) return NaN;
                     if (!isFinite(balState.value)) return NaN;
-                    const eq = balState.value + stPendingStake();
-                    return Math.round(eq - st.start);
+                    // chưa vào lệnh nào → chưa có lãi; mốc sẽ chốt ngay trước lệnh cược đầu tiên
+                    if (!isFinite(st.start)) return 0;
+                    return stProfitByHist();
+                }
+                // TIỀN LÃI 1 VÁN (đúng như game):
+                //   · THUA  → mất ĐỦ tiền đặt          (đặt 1.000 → −1.000)
+                //   · THẮNG → cộng 98% × tiền đặt      (đặt 1.000 → +980; đặt 2.000 → +1.960; game thu thuế 2%)
+                const BET_WIN_RATE = 0.98;
+                function stWinOf(stake) {
+                    return Math.round((Number(stake) || 0) * BET_WIN_RATE);
+                }
+                function stWinProfit(stake) { return stWinOf(stake); }
+                function stGotOf(h) { return (h && isFinite(h.got) && Number(h.got) > 0) ? Math.round(Number(h.got)) : NaN; }
+                function stPaidOf(h) { return (h && isFinite(h.paid) && Number(h.paid) > 0) ? Math.round(Number(h.paid)) : NaN; }
+                function betHistOf(iss) {
+                    try {
+                        for (let i = 0; i < betHist.length; i++) if (betHist[i].issue === iss) return betHist[i];
+                    } catch (e) {}
+                    return null;
+                }
+                // lãi 1 ván: thắng → +98% × đặt · thua → −đúng tiền đặt · hoà → 0
+                function stProfitOf(h) {
+                    if (!h) return NaN;
+                    const stake = betMoney(h.n);
+                    if (h.result === 'win') return stWinOf(stake);
+                    if (h.result === 'lose') return -stake;
+                    if (h.result === 'draw') return 0;
+                    return NaN;
                 }
                 function stFmtMoney(v) {
                     const n = Math.round(Math.abs(Number(v) || 0));
@@ -3015,11 +3066,13 @@
                     }
                     if (sub) {
                         if (!isFinite(st.start)) {
-                            sub.innerHTML = 'chưa có mốc bắt đầu → mốc sẽ lấy theo <b>số dư thật</b> ở lần đọc số dư đầu tiên';
+                            sub.innerHTML = 'chưa vào lệnh nào → lãi <b>+0đ</b> · mốc bắt đầu sẽ chốt <b>ngay trước lệnh cược đầu tiên</b>'
+                                + (isFinite(balState.value) ? ' · tiền hiện tại <b>' + stFmtMoney(balState.value) + 'đ</b>' : '')
+                                + ' · mục tiêu <b>' + stFmtMoney(st.goal) + 'đ</b>';
                         } else {
-                            const parts = 'mốc bắt đầu <b>' + stFmtMoney(st.start) + 'đ</b>'
-                                + (isFinite(balState.value) ? ' · số dư <b>' + stFmtMoney(balState.value) + 'đ</b>' : '')
-                                + (stPendingStake() > 0 ? ' · đang chờ <b>+' + stFmtMoney(stPendingStake()) + 'đ</b>' : '')
+                            const parts = 'mốc bắt đầu <b>' + stFmtMoney(st.start) + 'đ</b> (số dư trước lệnh đầu)'
+                                + (isFinite(balState.value) ? ' · tiền hiện tại <b>' + stFmtMoney(balState.value) + 'đ</b>' : '')
+                                + (stPendingStake() > 0 ? ' · đang đặt chờ <b>+' + stFmtMoney(stPendingStake()) + 'đ</b>' : '')
                                 + ' · mục tiêu <b>' + stFmtMoney(st.goal) + 'đ</b>';
                             sub.innerHTML = parts + (st.hit ? ' · <b>ĐÃ DỪNG CƯỢC</b>' : '');
                         }
@@ -3045,6 +3098,7 @@
                     st.start = eq;
                     st.hit = false;
                     st.at = Date.now();
+                    st.soSince = st.at;                    // «▶ Chạy lại»: chỉ tính ván bắt đầu SAU lúc bấm
                     st.saveAt = Date.now();
                     stSave();
                     stMsg('✔ Đã đặt mốc bắt đầu = ' + stFmtMoney(st.start) + 'đ · mục tiêu lãi +'
@@ -3075,17 +3129,78 @@
                     if (!isFinite(balState.value)) return NaN;
                     return Math.round(balState.value + stPendingStake());
                 }
-                // tự đặt mốc bắt đầu ở lần đọc được số dư đầu tiên
+                // lệnh gần nhất đang/đã chạy (để biết phiên cược bắt đầu lúc nào)
+                function stLastBetAt() {
+                    let t = Number(st.lastBetAt) || 0;
+                    try {
+                        betHist.forEach(function (h) { if (h && h.at > t) t = Number(h.at); });
+                    } catch (e) {}
+                    return t;
+                }
+                // đặt mốc bắt đầu = SỐ DƯ NGAY TRƯỚC LỆNH CƯỢC ĐẦU TIÊN
+                // gọi khi vừa đặt lệnh (betHistPush / mở trang) → lúc này lệnh vừa đặt đã bị trừ,
+                // nên cộng lại tiền các lệnh đang chờ để ra đúng số dư trước khi vào lệnh.
+                function stArmStart(rec, first) {
+                    const at = (rec && rec.at) ? Number(rec.at) : Date.now();
+                    st.lastBetAt = Math.max(st.lastBetAt || 0, at);
+                    if (isFinite(st.start)) return false;             // đã có mốc → giữ nguyên
+                    if (!isFinite(balState.value)) return false;               // chưa đọc được số dư → chờ
+                    const start = Math.round(balState.value + stPendingStake());
+                    st.start = start;
+                    st.hit = false;
+                    st.at = at;
+                    st.lastStartTs = at;
+                    st.saveAt = 0;
+                    stSave();
+                    if (first) {
+                        stMsg('Mốc bắt đầu = <b>' + stFmtMoney(start) + 'đ</b> — số dư ngay trước lệnh cược đầu tiên. '
+                            + 'Lãi = tiền hiện tại − mốc này (không tính tiền gốc).', '');
+                    }
+                    return true;
+                }
+                // ĐÚNG LÚC SẮP GỬI LỆNH ĐẦU: ghi nhớ số dư (chưa bị trừ tiền cược).
+                // Chỉ CHỐT mốc khi máy chủ nhận lệnh — lệnh bị từ chối thì không chốt oan.
+                function stArmBeforeBet() {
+                    if (isFinite(st.start)) { st.arm = null; return true; }
+                    if (!isFinite(balState.value)) { st.arm = null; return false; }   // chưa đọc được số dư → chốt bù sau
+                    // số dư ĐỌC ĐƯỢC có thể đã bị trừ tiền của lệnh đang chờ (đã trừ thuế) → cộng bù lại
+                    let pending = 0;
+                    try {
+                        betHist.forEach(function (x) {
+                            if (x && x.result === 'pending' && isFinite(x.n) && (x.at || 0) <= (balState.at || 0)) {
+                                pending += x.n * 1000;
+                            }
+                        });
+                    } catch (e) {}
+                    st.arm = { val: Math.round(balState.value + pending), at: Date.now(), of: lastIssue };
+                    return true;
+                }
+                function stCommitArm() {
+                    const a = st.arm;
+                    st.arm = null;
+                    if (isFinite(st.start) || !a || !isFinite(a.val)) return false;
+                    st.start = Math.round(a.val);
+                    st.hit = false;
+                    st.at = a.at; st.lastStartTs = a.at; st.lastBetAt = Math.max(st.lastBetAt || 0, a.at); st.saveAt = 0;
+                    stSave();
+                    stMsg('Mốc bắt đầu = <b>' + stFmtMoney(st.start) + 'đ</b> — số dư ngay trước lệnh cược đầu tiên. '
+                        + 'Lãi = tiền hiện tại − mốc này (không tính tiền gốc).', '');
+                    return true;
+                }
+                // chốt bù (mở trang khi lệnh đã vào từ trước mà chưa kịp có số dư): số dư + tiền đang chờ
                 function stMaybeAutoStart() {
                     if (isFinite(st.start)) return false;
                     if (!isFinite(balState.value)) return false;
-                    st.start = stEquityNow();
-                    st.hit = false;
-                    st.at = Date.now();
-                    st.saveAt = Date.now();
-                    stSave();
-                    stMsg('Đã tự đặt mốc bắt đầu = ' + stFmtMoney(st.start) + 'đ (số dư lúc mở trang — không tính tiền gốc).', '');
-                    return true;
+                    let hasHist = false;
+                    try { hasHist = betHist.length > 0; } catch (e) {}
+                    if (!hasHist) return false;                          // chưa có lệnh nào → KHÔNG chốt mốc
+                    const firstBet = (function () {
+                        try {
+                            const a = betHist.filter(function (h) { return h && h.result === 'pending'; });
+                            return a.length ? a[a.length - 1] : null;
+                        } catch (e) { return null; }
+                    })();
+                    return stArmStart(firstBet || { at: Date.now() }, true);
                 }
                 // chạm mục tiêu → DỪNG CƯỢC
                 function stCheck() {
@@ -3111,7 +3226,7 @@
                 }
                 function stStopAll() {
                     try { abSetOn(false); } catch (e) {}
-                    try { abSetStatus('Đã đủ lãi +' + stFmtMoney(st.goal) + 'đ → DỪNG CƯỢC. Bấm «▶ Chạy lại» ở khung LÃI HÔM NAY để cược tiếp.', 'ok'); } catch (e) {}
+                    try { abSetStatus('Đã đủ lãi +' + stFmtMoney(st.goal) + 'đ → DỪNG CƯỢC. Bấm «▶ Chạy lại» ở khung TỔNG LÃI để cược tiếp.', 'ok'); } catch (e) {}
                     try {
                         betNote('✔ Đã đạt mục tiêu lãi +' + stFmtMoney(st.goal) + 'đ → DỪNG CƯỢC (không tính tiền gốc). '
                             + 'Bấm «▶ Chạy lại» để đo mốc mới.', 'ok');
@@ -3122,7 +3237,7 @@
                 function stBlocked() {
                     if (!st.hit) return false;
                     const p = stProfit();
-                    const txt = 'Đã đủ lãi +' + stFmtMoney(st.goal) + 'đ → đang DỪNG CƯỢC. Bấm «▶ Chạy lại» ở khung LÃI HÔM NAY nếu muốn cược tiếp.';
+                    const txt = 'Đã đủ lãi +' + stFmtMoney(st.goal) + 'đ → đang DỪNG CƯỢC. Bấm «▶ Chạy lại» ở khung TỔNG LÃI nếu muốn cược tiếp.';
                     try { betNote(txt, 'warn'); } catch (e) {}
                     try { abSetStatus(txt, 'warn'); } catch (e) {}
                     return true;
@@ -3150,11 +3265,22 @@
                     const el = $('cfgSum');
                     if (!el) return;
                     const goal = stFmtMoney(st.goal);
+                    const last = (function () {
+                        try {
+                            for (let i = 0; i < betHist.length; i++) {
+                                const v = stProfitOf(betHist[i]);
+                                if (isFinite(v)) return { h: betHist[i], v: v };
+                            }
+                        } catch (e) {}
+                        return null;
+                    })();
+                    const lastTxt = last ? (' · ván gần nhất <b>' + (last.v >= 0 ? '+' : '−') + stFmtMoney(last.v) + 'đ</b>') : '';
                     let s = 'lãi <b>' + (isFinite(p) ? ((p >= 0 ? '+' : '−') + stFmtMoney(p) + 'đ') : '—')
                         + '</b> · mục tiêu <b>+' + goal + 'đ</b>';
                     s += ' · cộng thêm <b>+' + abPlus + '</b> · mức <b>' + betFmt(betLevels[betPick] || 0)
                         + '</b> (' + betFmt(betMoney(betLevels[betPick] || 0)) + 'đ)';
                     if (st.hit) s += ' · <b>ĐÃ DỪNG CƯỢC</b>';
+                    s += lastTxt;
                     if (el.innerHTML !== s) el.innerHTML = s;
                 }
                 function cfgInit() {
@@ -3217,8 +3343,8 @@
                 }
                 // các lệnh đã vào (để biết số dư kỳ vọng khi CHƯA cộng tiền thắng)
                 const balStakes = [];
-                function balNoteStake(n) {
-                    balStakes.push({ at: Date.now(), amt: betMoney(n) });
+                function balNoteStake(n, iss) {
+                    balStakes.push({ at: Date.now(), amt: betMoney(n), bal: balState.value, iss: String(iss || '') });
                     if (balStakes.length > 80) balStakes.shift();
                 }
                 function balStakesSince(t) {
@@ -3241,6 +3367,23 @@
                         if (!isWin || !isFinite(val) || !isFinite(ref)) return false;
                         const base = ref - balStakesSince(tRef);
                         if (val <= base + 0.5) return false;
+                        // số dư tăng đúng bằng tiền nhận về → lưu số tiền nhận THẬT của ván này
+                        try {
+                            const got = Math.round(val - base);
+                            // số game đã trừ: biết chính xác thì dùng, chưa biết thì tạm tính đặt × 0,98
+                            const rec = betHistSet(p.issue, { got: got });
+                            if (rec && isFinite(rec.got)) {
+                                const stake = betMoney(rec.n);
+                                betBalNote('Kỳ ' + p.issue + ': game cộng ' + betFmt(got) + 'đ · lãi ván này = 98% × đặt '
+                                    + betFmt(stake) + 'đ = +' + betFmt(stWinOf(stake)) + 'đ');
+                                try {
+                                    if (res === 'win' && $('bpMove') && !$('betPop').hidden) {
+                                        betPopMove = 'lãi ván này +' + betFmt(stWinOf(stake)) + 'đ (game cộng ' + betFmt(got) + 'đ)';
+                                        $('bpMove').textContent = betPopMove;
+                                    }
+                                } catch (e) {}
+                            }
+                        } catch (e) {}
                         try { balShowDelta(val - base, 'up'); } catch (e) {}
                         return true;
                     };
@@ -3262,7 +3405,7 @@
                                 try {
                                     balShowDelta(NaN, 'warn', 'chưa thấy cộng');
                                     betBalNote('Kỳ ' + p.issue + ' báo thắng nhưng số dư chưa tăng sau '
-                                        + Math.round(steps[steps.length - 1] / 1000) + ' giây — kiểm tra lại số dư trong game.');
+                                        + Math.round(steps[steps.length - 1] / 1000) + ' giây — lãi ván này đang tạm tính theo tỷ lệ ×2.');
                                 } catch (e) {}
                             }
                         }).catch(function () {});
@@ -3399,6 +3542,7 @@
                         }
                         try { if (!isFinite(bal)) balFetch(true); } catch (e) {}
             
+                        try { stArmBeforeBet(); } catch (e) {}      // chốt mốc = số dư ngay trước lệnh đầu
                         betNote('Đang gửi lệnh ' + (c === 'B' ? 'LỚN' : 'NHỎ') + ' · ' + betFmt(betMoney(n)) + 'đ · kỳ ' + info.issue + '…', '');
                         const body = signedBody({
                             typeId: CFG.payload.typeId,
@@ -3414,14 +3558,17 @@
                             betNote('✔ Đã đặt ' + (c === 'B' ? 'LỚN' : 'NHỎ') + ' · ' + betFmt(betMoney(n))
                                 + 'đ · kỳ ' + info.issue + ' (mã ' + code + ')', 'ok');
                             betBeep(true);
+                            try { stCommitArm(); } catch (e) {}      // lệnh đầu vào được → chốt mốc
                             // ghi vào lịch sử cược + chờ kết quả
-                            betHistPush({ issue: String(info.issue), side: c, n: n, at: Date.now(), result: 'pending', num: '' });
-                            try { balNoteStake(n); } catch (e) {}
+                            betHistPush({ issue: String(info.issue), side: c, n: n, at: Date.now(), result: 'pending', num: '',
+                            });
+                            try { balNoteStake(n, info.issue); } catch (e) {}
                             betPending = { issue: String(info.issue), side: c, n: n, endTime: info.endTime || 0 };
                             betRenderVals();
                             try { betArmClose(betClockInfo || info); } catch (e) {}
                             try { setTimeout(function () { balFetch(true); }, 1200); } catch (e) {}
                         } else {
+                            st.arm = null;                              // lệnh không vào → chưa chốt mốc
                             const msg = String((res && (res.msg || res.message)) || '').slice(0, 140);
                             betNote('✕ Lệnh không vào: mã ' + code + (msg ? ' · ' + msg : ''), 'err');
                             betBeep(false);
@@ -3471,7 +3618,29 @@
                 function betHistSave() {
                     try { localStorage.setItem(BET_HIST_LS, JSON.stringify(betHist.slice(0, BET_HIST_MAX))); } catch (e) {}
                 }
+                // số dư thật NGAY TRƯỚC khi đặt lệnh `iss` = số dư ngay sau lệnh trước đó
+                function stBalBeforeOf(iss) {
+                    try {
+                        for (let i = 0; i < balStakes.length; i++) {
+                            const x = balStakes[i];
+                            if (x && x.iss && String(x.iss) === String(iss)) return (i > 0 && isFinite(balStakes[i - 1].bal)) ? Math.round(balStakes[i - 1].bal) : NaN;
+                        }
+                    } catch (e) {}
+                    return NaN;
+                }
+                // số dư thật ngay sau khi game trừ tiền của kỳ `iss` → biết CHÍNH XÁC game đã trừ bao nhiêu
+                function stBalAfterOf(iss) {
+                    try {
+                        for (let i = balStakes.length - 1; i >= 0; i--) {
+                            const x = balStakes[i];
+                            if (x && x.iss && String(x.iss) === String(iss) && isFinite(x.bal)) return Math.round(x.bal);
+                        }
+                        if (isFinite(st.start) && st.at && iss && String(st.firstIssue) === String(iss)) return Math.round(st.start);
+                    } catch (e) {}
+                    return NaN;
+                }
                 function betHistPush(rec) {
+                    try { if (!isFinite(st.start) || st.start <= 0) stArmStart(rec, true); } catch (e) {}
                     try { setTimeout(function () { stCheck(); }, 0); } catch (e) {}
                     // cùng kỳ: thay thế
                     for (let i = 0; i < betHist.length; i++) {
@@ -3503,7 +3672,15 @@
                 function betHistRender() {
                     const list = $('bhList'), chip = $('bhChip');
                     if (!list) return;
-                    if (chip) chip.textContent = betHist.length + (betHist.length >= BET_HIST_MAX ? ' (tối đa)' : '');
+                    if (chip) {
+                        let sum = 0, n = 0;
+                        betHist.forEach(function (q) {
+                            const v = stProfitOf(q);
+                            if (isFinite(v)) { sum += v; n++; }
+                        });
+                        chip.textContent = betHist.length + (betHist.length >= BET_HIST_MAX ? ' (tối đa)' : '')
+                            + (n ? ' · lãi ' + (sum >= 0 ? '+' : '−') + betFmt(Math.abs(sum)) + 'đ' : '');
+                    }
                     list.textContent = '';
                     if (!betHist.length) {
                         const d = document.createElement('div');
@@ -3524,11 +3701,18 @@
                         const hasNum = (h.num !== undefined && h.num !== null && h.num !== '');
                         const dig = hasNum ? String(h.num) : '';
                         const resSide = hasNum ? (Number(dig) >= 5 ? 'B' : 'S') : '';
-                        // cộng / trừ tiền thắng thua (thay cho chữ THẮNG / THUA)
+                        // TIỀN LÃI 1 VÁN = số tiền nhận khi thắng − số tiền đặt cược
                         let resTxt = '…', rk = 'pending', tip = 'chờ kết quả';
-                        if (h.result === 'win') { resTxt = '+' + betFmt(stake) + 'đ'; rk = 'win'; tip = 'THẮNG +' + betFmt(stake) + 'đ'; }
-                        else if (h.result === 'lose') { resTxt = '−' + betFmt(stake) + 'đ'; rk = 'lose'; tip = 'THUA −' + betFmt(stake) + 'đ'; }
-                        else if (h.result === 'draw') { resTxt = '0đ'; rk = 'draw'; tip = 'HOÀ'; }
+                        if (h.result === 'win') {
+                            const got = stGotOf(h);
+                            const prof = stWinOf(stake);
+                            resTxt = '+' + betFmt(prof) + 'đ'; rk = 'win';
+                            tip = 'THẮNG: cộng 98% × đặt ' + betFmt(stake) + 'đ = +' + betFmt(prof) + 'đ'
+                                + (isFinite(got) ? ' (game cộng ' + betFmt(got) + 'đ)' : '');
+                        } else if (h.result === 'lose') {
+                            resTxt = '−' + betFmt(stake) + 'đ'; rk = 'lose';
+                            tip = 'THUA: mất đủ tiền đặt ' + betFmt(stake) + 'đ';
+                        } else if (h.result === 'draw') { resTxt = '0đ'; rk = 'draw'; tip = 'HOÀ'; }
                         else if (h.result === 'unknown') { resTxt = '—'; rk = 'draw'; tip = 'không đọc được kết quả'; }
                         d.title = tip;
                         d.innerHTML = '<span class="bh-iss">' + betFmtIssue(h.issue) + '</span>'
@@ -3721,6 +3905,11 @@
             
                     betHistSet(p.issue, { result: res, num: num });
                     const sideTxt = pickBig ? 'LỚN' : 'NHỎ';
+                    // tiền lãi của ván này = game cộng − game trừ (ghi vào popup SAU khi biết mức cược mới)
+                    const stakeNow = betMoney(p.n);
+                    const gotNow = stGotOf({ got: p.got });
+                    const winMov = 'lãi ván này +' + betFmt(stWinOf(stakeNow)) + 'đ (thắng cộng 98% × đặt ' + betFmt(stakeNow) + 'đ)';
+                    const loseMov = 'lỗ ván này −' + betFmt(stakeNow) + 'đ (mất đủ tiền đặt)';
                     if (res === 'win') {
                         betBeep(true);
                     } else {
@@ -3766,6 +3955,10 @@
                         betPopMove = '+' + betFmt(betMoney(p.n)) + 'đ · về mức ' + betFmt(betLevels[0]);
                         betSetPick(0, 'Thắng → về mức ' + betFmt(betLevels[0]) + ' (' + betFmt(betMoney(betLevels[0])) + 'đ)');
                         betStatus('win', '✔ THẮNG', lineMain + ' thắng');
+                        try {
+                            betPopMove = winMov;
+                            if ($('bpMove')) { $('bpMove').textContent = betPopMove; $('bpMove').style.display = ''; }
+                        } catch (e) {}
                     } else {
                         // THUA → lên mức kế tiếp, NHƯNG nếu số dư không đủ cho mức đó thì quay về mức 1
                         let nextIdx = (fromIdx + 1 >= betLevels.length) ? 0 : fromIdx + 1;
@@ -3787,6 +3980,10 @@
                                 + ' (' + betFmt(betMoney(betLevels[nextIdx])) + 'đ)');
                         }
                         betStatus('lose', '✕ THUA', lineMain + ' thua');
+                        try {
+                            betPopMove = loseMov;
+                            if ($('bpMove')) { $('bpMove').textContent = betPopMove; $('bpMove').style.display = ''; }
+                        } catch (e) {}
                     }
                 }
             
@@ -3830,6 +4027,11 @@
                     }
                     betHistLoad();
                     betHistRender();
+                    // mở trang: đặt mốc = số dư trước lệnh đầu (nếu đã có lệnh) hoặc số dư lúc mở
+                    try {
+                        const pend0 = betHist.filter(function (x) { return x && x.result === 'pending'; });
+                        if (pend0.length) stArmStart(pend0[pend0.length - 1], true);
+                    } catch (e) {}
                     // lệnh còn "chờ" từ lần trước → kiểm tra lại
                     const pend = betHist.filter(function (x) { return x.result === 'pending'; });
                     if (pend.length) {
@@ -4028,11 +4230,13 @@
                 }
 
                 // KHOẢNG CÁCH = số ở ô 1 của hàng 1 + số cộng thêm abPlus (mặc định 1)
-                // ví dụ 4 + 1 → hàng 5 · 0 + 1 → hàng 1 · 4 + 0 → hàng 4 · -1 nếu chưa đọc được
+                // ví dụ 4 + 1 → hàng 5 · 4 + 0 → hàng 4 · -1 nếu chưa đọc được
+                // ⚠ ô 1 hàng 1 = 0 → dùng HÀNG 2 (không lấy hàng 1, cũng không lấy hàng 0)
                 function abDistance() {
                     const v = abCellDigit(1, 0);
                     if (!/^[0-9]$/.test(v)) return -1;
-                    return Number(v) + abPlus;
+                    const d = Number(v) + abPlus;
+                    return d < 2 ? 2 : d;
                 }
 
                 // CỬA CƯỢC = ĐẢO của bit hàng B: bit 1 (L) → NHỎ, bit 0 (N) → LỚN
@@ -4149,7 +4353,12 @@
                 }
 
                 function abCycleStatus(c) {
-                    let s = 'Hàng B: hàng 1 ô 1 = <b>' + (c.dist - abPlus) + '</b> + ' + abPlus + ' = <b>' + c.dist + '</b> → tô vàng <b>hàng ' + c.dist + '</b> · cược <b>đảo L↔N</b>';
+                    const dg = isFinite(c.digitRaw) ? c.digitRaw : Math.max(0, c.dist - abPlus);
+                    const pl = isFinite(c.plusUsed) ? c.plusUsed : abPlus;
+                    const clamp2 = (dg + pl) < 2;
+                    let s = 'Hàng B: hàng 1 ô 1 = <b>' + dg + '</b> + ' + pl + ' = <b>' + (clamp2 ? 2 : dg + pl) + '</b>'
+                        + (clamp2 ? ' <b>(ô 1 = 0 → dùng hàng 2)</b>' : '')
+                        + ' → tô vàng <b>hàng ' + c.dist + '</b> · cược <b>đảo L↔N</b>';
                     if (c.rowB >= 0) s += ' (' + c.rowBBits.split('').join(' ') + ')';
                     else s += ' · <b>chưa đủ số</b> → bỏ qua hàng 0 này';
                     let used = 0;
@@ -4166,6 +4375,7 @@
                     if (d < 0) return false;
                     const c = {
                         rowKey: s.issues[0], issues: s.issues.slice(), dist: d,
+                        digitRaw: Number(abCellDigit(1, 0)), plusUsed: abPlus,
                         rowB: -1, rowBBits: '', st: [], tries: [],
                         wins: 0, stopped: false, lastLossIdx: -1, carryDone: false
                     };
@@ -4184,7 +4394,8 @@
                         if (c.rowBBits.length === perRow) c.rowB = d;   // hàng B chưa đủ số → không dùng được
                     }
                     abNote(c.rowB >= 0
-                        ? 'Hàng 0 mới · hàng 1 ô 1 = ' + (d - abPlus) + ' + ' + abPlus + ' = ' + d + ' → tô vàng hàng ' + d
+                        ? 'Hàng 0 mới · hàng 1 ô 1 = ' + dg0 + ' + ' + abPlus + ' = ' + d
+                            + ((dg0 + abPlus) < 2 ? ' (ô 1 = 0 → dùng hàng 2)' : '') + ' → tô vàng hàng ' + d
                             + ' → hàng B ' + c.rowBBits.split('').join(' ') + ' → đảo L↔N → cược ' + abSideList(c.rowBBits)
                         : 'Hàng 0 mới · hàng B (hàng ' + d + ') chưa đủ số → bỏ qua hàng 0 này',
                         c.rowB >= 0 ? 'ok' : 'warn');
@@ -4345,6 +4556,7 @@
                                 + ' → hạ về mức ' + betFmt(betLevels[fit]));
                             n = betCur();
                         }
+                        try { stArmBeforeBet(); } catch (e) {}      // chốt mốc = số dư ngay trước lệnh đầu
                         betNote('Tự cược ô ' + (i + 1) + ' hàng 0: đang gửi ' + (code === 'B' ? 'LỚN' : 'NHỎ')
                             + ' · ' + betFmt(betMoney(n)) + 'đ · kỳ ' + info.issue + '…', '');
                         const body = signedBody({
@@ -4360,8 +4572,10 @@
                         if (rc === 0 || rc === 1) {
                             placed = true;
                             c.st[i] = 'bet';
-                            betHistPush({ issue: String(info.issue), side: code, n: n, at: Date.now(), result: 'pending', num: '', auto: true });
-                            try { balNoteStake(n); } catch (e) {}
+                            try { stCommitArm(); } catch (e) {}      // lệnh đầu vào được → chốt mốc
+                            betHistPush({ issue: String(info.issue), side: code, n: n, at: Date.now(), result: 'pending', num: '', auto: true,
+                            });
+                            try { balNoteStake(n, info.issue); } catch (e) {}
                             betPending = { issue: String(info.issue), side: code, n: n, endTime: info.endTime || 0, auto: true, tries: 0 };
                             betRenderVals();
                             betBeep(true);
@@ -4370,6 +4584,7 @@
                             try { betArmClose(info); } catch (e) {}
                             try { setTimeout(function () { balFetch(true); }, 1200); } catch (e) {}
                         } else {
+                            st.arm = null;                              // lệnh không vào → chưa chốt mốc
                             const msg = String((res && (res.msg || res.message)) || '').slice(0, 140);
                             abNote('✕ Lệnh ô ' + (i + 1) + ' không vào: mã ' + rc + (msg ? ' · ' + msg : ''), 'err');
                             betBeep(false);
@@ -4496,6 +4711,13 @@
                     ab.cycle = null;                       // đổi cách chọn hàng B → tính lại chu kỳ
                     ab.markSig = null;
                     try { abClearMarks(); } catch (e) {}
+                    // tính lại chu kỳ NGAY để hàng B đổi tức thì (kể cả lúc chưa cược)
+                    try {
+                        const s0 = abRow0State();
+                        if (s0.valid && s0.row1Full && (s0.filled === 0 || s0.filled > 0)) {
+                            if (abStartCycle()) { abSetStatus(abCycleStatus(ab.cycle), ab.cycle.rowB >= 0 ? 'ok' : 'warn'); abPaintMarks(); }
+                        }
+                    } catch (e) {}
                     abPlusRender();
                     abPlusMsg('✔ Đã lưu số cộng thêm = ' + n + ' (ghi nhớ cho lần sau).', 'ok');
                     try { betNote('Đã lưu số cộng thêm = ' + n + ' → hàng B tính lại từ ô 1 hàng 1.', 'ok'); } catch (e) {}
@@ -4784,6 +5006,6 @@
         <script>
             (function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a632aa826aec03d7',t:'MTc5NjEzNDEyOQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a632aa826aec03d7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();
         </script>
-    <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6525f78781f854b',t:'MTc5NjQ2NjU5OQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6525f78781f854b',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+    <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a652db696bf820ee',t:'MTc5NjQ3MTY3Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a652db696bf820ee',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 
 </html>
